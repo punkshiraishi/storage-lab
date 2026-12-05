@@ -1,0 +1,21 @@
+# 正解。動画に映る収納家具を全部、上の段から順に書く。
+# 物の名前はふだんの呼び方でOK（言い換えは採点時に吸収する）。目立つ物だけで構いません。
+furniture:
+  - id: T1
+    type: 3段チェスト
+    where: リビングの窓際
+    compartments:
+      - label: 上から1段目
+        items: [単三電池, ハサミ, セロハンテープ]
+      - label: 上から2段目
+        items: [靴下, ハンカチ]
+      - label: 上から3段目
+        items: []
+  - id: T2
+    type: 玄関の棚
+    where: 玄関の右側
+    compartments:
+      - label: 上段
+        items: [靴べら, 鍵]
+      - label: 下段
+        items: [懐中電灯]

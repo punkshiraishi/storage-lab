@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>収納認識ラボ</title>
+<style>
+/* VOICE: 実験道具。落ち着いて、数字と結果がすぐ読める
+   IDEA: 引き出しの正面図。結果は家具の絵として出る
+   PICTURE: 解析結果の家具の正面図（段をタップで中身）
+   COLOUR and TYPE: 木の明るい色の地、墨色の文字、移す先の黄色だけを強調
+   LAYOUT: 1列。上にタブ、下に各条件の結果カード */
+:root{color-scheme:light dark;--bg:light-dark(#f4efe6,#1b1914);--card:light-dark(#fffdf8,#26231d);--ink:light-dark(#1f1c17,#efe9dd);--sub:light-dark(#6b6357,#a79e8f);--line:light-dark(#ddd3c2,#3b362d);--wood:light-dark(#c9a874,#8a6d43);--acc:#f2c230;--bad:#c8452c;--ok:#2f7d4f}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Hiragino Sans","Noto Sans JP",system-ui,sans-serif;overflow-x:clip}
+header{padding:18px max(5vw,16px) 0}
+h1{font-size:26px;line-height:1.1;margin:0 0 4px}
+.lead{color:var(--sub);margin:0 0 14px;font-size:14px}
+nav{display:flex;gap:6px;padding:0 max(5vw,16px);border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+nav button{flex:1;background:none;border:0;border-bottom:3px solid transparent;padding:12px 4px;font:inherit;color:var(--sub);min-height:44px}
+nav button.on{color:var(--ink);border-color:var(--ink);font-weight:700}
+main{padding:16px max(5vw,16px) 64px;max-width:760px;margin:0 auto}
+section{display:none}section.on{display:block}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:14px}
+h2{font-size:18px;margin:0 0 10px}h3{font-size:16px;margin:0 0 6px}
+label{display:block;font-size:14px;color:var(--sub);margin:10px 0 4px}
+input[type=text],input[type=password],input[type=number],textarea,select{width:100%;font:16px/1.4 inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:120px}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 18px;border-radius:10px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font:inherit;font-weight:700;width:100%}
+.btn.ghost{background:none;color:var(--ink)}.btn:disabled{opacity:.4}
+.opt{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-top:1px solid var(--line)}
+.opt:first-of-type{border-top:0}.opt input{width:22px;height:22px;margin-top:2px;flex:none}
+.opt small{display:block;color:var(--sub)}
+.note{font-size:13px;color:var(--sub)}.warn{color:var(--bad)}
+.log{font-size:13px;color:var(--sub);white-space:pre-wrap;margin-top:10px}
+.meta{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:13px;color:var(--sub);margin-bottom:10px}
+.meta b{color:var(--ink)}
+.furn{margin:12px 0}.furn h4{margin:0 0 6px;font-size:15px}
+.chest{border:3px solid var(--wood);border-radius:6px;padding:4px;background:light-dark(#efe2c8,#3a3125);display:grid;gap:4px}
+.drawer{border:1px solid var(--wood);border-radius:4px;background:var(--card);padding:8px 10px;text-align:left;font:inherit;color:var(--ink);min-height:44px;width:100%}
+.drawer .c{float:right;color:var(--sub);font-size:13px}
+.drawer.to{background:var(--acc);color:#1f1c17;border-color:#b8901a}
+.items{font-size:14px;padding:6px 2px 2px;color:var(--ink)}
+.sug{border-left:4px solid var(--acc);padding:6px 10px;margin:6px 0;background:light-dark(#fbf3d6,#332c17);border-radius:0 8px 8px 0;font-size:14px}
+.score{display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin:8px 0}
+.score div{border:1px solid var(--line);border-radius:8px;padding:8px}
+.score b{display:block;font-size:22px}.score span{font-size:12px;color:var(--sub)}
+.err{color:var(--bad);font-size:14px;white-space:pre-wrap}
+details summary{cursor:pointer;color:var(--sub);font-size:13px;min-height:32px}
+pre{overflow-x:auto;font-size:12px;background:var(--bg);padding:8px;border-radius:6px}
+.banner{margin:0 max(5vw,16px) 12px;padding:12px 14px;border-radius:10px;background:light-dark(#fbf3d6,#332c17);border:1px solid #d9b443;font-size:14px}
+.banner b{display:block;margin-bottom:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:420px){.row{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header>
+  <h1>収納認識ラボ</h1>
+  <p class="lead">収納の動画を1本撮って、各社のAIが「どの家具のどの段に何があるか」「何をどこへ移すか」をどこまで読めるかを比べます。</p>
+</header>
+<div class="banner" id="banner" hidden></div>
+<nav>
+  <button data-tab="run" class="on">解析</button>
+  <button data-tab="results">結果</button>
+  <button data-tab="settings">設定</button>
+</nav>
+<main>
+<section id="run" class="on">
+  <div class="card">
+    <h2>1. 動画</h2>
+    <input type="file" id="video" accept="video/*">
+    <p class="note" id="vinfo">部屋を歩きながら、引き出しや扉を開け閉めして撮った動画を選びます（その場で撮影もできます）。</p>
+    <div class="opt"><input type="checkbox" id="narrated"><div>段を声で言いながら撮った<small>「上から2段目」などと言いながら撮った動画（L1）。声を聞けるのは Gemini の動画モードだけです</small></div></div>
+  </div>
+  <div class="card">
+    <h2>2. 比べる方式</h2>
+    <div id="conds"></div>
+  </div>
+  <div class="card">
+    <h2>3. 正解（任意）</h2>
+    <p class="note">書いておくと、結果を自動で採点します。家具ごとに「# 家具名」、段ごとに「段の名前: 物, 物」と書きます。</p>
+    <textarea id="truth" placeholder="# 3段チェスト（リビング窓際）&#10;上から1段目: 単三電池, ハサミ, セロハンテープ&#10;上から2段目: 靴下, ハンカチ&#10;上から3段目:&#10;# 玄関の棚&#10;上段: 靴べら, 鍵"></textarea>
+  </div>
+  <button class="btn" id="go">解析する</button>
+  <div class="log" id="log"></div>
+</section>
+
+<section id="results">
+  <div id="resList"><p class="note">まだ結果はありません。「解析」タブから実行してください。</p></div>
+</section>
+
+<section id="settings">
+  <div class="card">
+    <h2>APIキー</h2>
+    <p class="note" id="keyNote"></p>
+    <div id="keyForm">
+    <label for="k_anthropic">Claude（Anthropic）</label><input type="password" id="k_anthropic" autocomplete="off" placeholder="sk-ant-...">
+    <label for="k_openai">OpenAI</label><input type="password" id="k_openai" autocomplete="off" placeholder="sk-...">
+    <label for="k_gemini">Gemini（Google AI Studio）</label><input type="password" id="k_gemini" autocomplete="off" placeholder="AIza...">
+    <div class="row" style="margin-top:12px"><button class="btn" id="saveKeys">保存</button><button class="btn ghost" id="clearKeys">キーを全部消す</button></div>
+    <p class="note" id="keySaved"></p>
+    </div>
+  </div>
+  <div class="card">
+    <h2>モデルと切り出し</h2>
+    <label for="m_claude">Claude のモデル</label><input type="text" id="m_claude">
+    <label for="m_openai">OpenAI のモデル</label><input type="text" id="m_openai">
+    <label for="m_gemini">Gemini のモデル</label><input type="text" id="m_gemini">
+    <div class="row">
+      <div><label for="fps">切り出し間隔（1秒あたりの枚数）</label><input type="number" id="fps" min="0.2" max="4" step="0.1"></div>
+      <div><label for="maxf">最大枚数</label><input type="number" id="maxf" min="4" max="120"></div>
+    </div>
+    <div class="opt" style="margin-top:8px"><input type="checkbox" id="mock"><div>模擬モード<small>APIを呼ばずに画面の流れだけ確かめます</small></div></div>
+    <button class="btn" id="saveCfg" style="margin-top:12px">保存</button>
+  </div>
+</section>
+</main>
+
+<script>
+{
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('lab.' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('lab.' + k, JSON.stringify(v)); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem('lab.' + k); } catch {} }
+};
+const DEF = { m_claude: 'claude-opus-5-5', m_openai: 'gpt-5.5', m_gemini: 'gemini-3.8-flash', fps: 1, maxf: 40, mock: false };
+const cfg = Object.assign({}, DEF, store.get('cfg', {}));
+const keys = store.get('keys', {});
+let sample = null;       // Claude アプリ内で開いたときの Claude 呼び出し
+let canFetch = true;     // 外部APIに直接つながるか（Claude アプリ内では不可）
+let results = store.get('results', []);
+
+// ---------------------------------------------------------------- プロンプト
+const SCHEMA = `{"furniture":[{"id":"F1","type":"家具の種類","where":"部屋の中のどこか","compartments":[{"index":1,"label":"上から1段目など","items":[{"name":"物の名前","category":"分類","count":1}]}]}],"suggestions":[{"item":"移す物","from":{"furniture_id":"F1","compartment":2},"to":{"furniture_id":"F2","compartment":1},"reason":"理由（1文）"}]}`;
+const RULES = `
+ルール:
+- 映っている収納家具をすべて挙げ、F1, F2... と id を振る。
+- 段（引き出し・棚板・扉の中の区画）は家具ごとに上から順に index 1, 2, 3...。
+- 中身が見えなかった段も含め、items は空配列にする。
+- 同じ段を何度見ても、同じ物を重複して数えない。見えた物だけを挙げ、推測で足さない。
+- 物の名前は日本語の一般的な呼び方。
+- suggestions には、使う場所や同じ仲間の近くに置くと使いやすくなる移動を、効果の大きい順に最大5件。移す先は映っている家具の段から選ぶ。
+- 出力は次の形のJSONだけ。説明やコードブロックは不要。
+${SCHEMA}`;
+const P_VIDEO = n => (n ? 'これは家の中の収納を撮った動画です。撮影者は引き出しや扉を開けるたびに「上から2段目」のように声で段を言っています。音声も手がかりにしてください。\n'
+  : 'これは家の中の収納を撮った動画です。撮影者は部屋の中を動きながら、収納家具の引き出しや扉を開け閉めしています。\n')
+  + '映っている収納家具、各段の中身、移すと使いやすくなる物を読み取ってください。\n' + RULES;
+const P_FRAMES = (n, iv) => `これは家の中の収納を撮った動画から、時間順に約${iv}秒おきに切り出した${n}枚のフレームです。撮影者は部屋の中を動きながら、収納家具の引き出しや扉を開け閉めしています。\nフレームをまたいで、映っている収納家具、各段の中身、移すと使いやすくなる物を読み取ってください。\n` + RULES;
+const P_JUDGE = (truth, pred) => `家の収納について、正解とAIの予測を照合してください。
+
+正解:
+${truth}
+
+予測:
+${pred}
+
+1. 予測の家具（F側）が正解のどの家具（T側）に当たるかを対応付ける。無ければ null。
+2. 予測の各物が正解のどの物に当たるかを判定する。言い換え（単3電池と乾電池など）は同じ物、明らかな別物は別。正解の1つの物には予測を最大1つだけ。段や家具が違っても同じ物なら対応させる。
+3. 予測の移動提案それぞれについて、real（移す物が提案の移動元に実際にあるか true/false）と useful（使いやすくなるか 1〜5）を付ける。
+
+次のJSONだけを出力:
+{"furniture_map":{"F1":"T1"},"matches":[{"pred_furniture":"F1","pred_compartment":1,"pred_item":"…","truth_furniture":"T1","truth_compartment":1,"truth_item":"…"}],"suggestions":[{"item":"…","real":true,"useful":4}]}`;
+
+// ---------------------------------------------------------------- 方式
+const CONDS = [
+  { id: 'gem-video-1', label: 'Gemini・動画のまま（1秒1枚）', sub: '動画をそのまま渡す。音声も聞ける', prov: 'gemini', mode: 'video', fps: 1 },
+  { id: 'gem-video-4', label: 'Gemini・動画のまま（1秒4枚）', sub: '開け閉めの一瞬を拾えるか', prov: 'gemini', mode: 'video', fps: 4 },
+  { id: 'claude-frames', label: 'Claude・切り出した画像', sub: '動画は直接読めないので、フレームを画像で渡す', prov: 'claude', mode: 'frames' },
+  { id: 'openai-frames', label: 'OpenAI・切り出した画像', sub: '動画は直接読めないので、フレームを画像で渡す', prov: 'openai', mode: 'frames' },
+  { id: 'gem-frames', label: 'Gemini・切り出した画像', sub: '動画のままとの差で「動画として渡す効果」を見る', prov: 'gemini', mode: 'frames' },
+];
+function available(c) {
+  if (cfg.mock) return [true, ''];
+  if (c.prov === 'claude') return (sample || (canFetch && keys.anthropic)) ? [true, ''] : [false, canFetch ? '設定で Claude のキーを入れてください' : ''];
+  if (!canFetch) return [false, 'Claude アプリ内からは使えません（ブラウザ版で使えます）'];
+  return keys[c.prov === 'openai' ? 'openai' : 'gemini'] ? [true, ''] : [false, '設定でキーを入れてください'];
+}
+function renderConds() {
+  const sel = store.get('conds', CONDS.map(c => c.id));
+  $('#conds').innerHTML = CONDS.map(c => {
+    const [ok, why] = available(c);
+    return `<div class="opt"><input type="checkbox" id="c_${c.id}" ${ok && sel.includes(c.id) ? 'checked' : ''} ${ok ? '' : 'disabled'}>
+      <div><label for="c_${c.id}" style="margin:0;color:var(--ink)">${esc(c.label)}</label><small>${esc(c.sub)}${why ? '<br><span class="warn">' + esc(why) + '</span>' : ''}</small></div></div>`;
+  }).join('');
+}
+
+// ---------------------------------------------------------------- 動画 → フレーム
+const once = (el, ev) => new Promise((res, rej) => { el.addEventListener(ev, res, { once: true }); el.addEventListener('error', () => rej(new Error('動画を読み込めませんでした')), { once: true }); });
+async function extractFrames(file, fps, maxf, onp) {
+  const v = document.createElement('video');
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = URL.createObjectURL(file);
+  await once(v, 'loadedmetadata');
+  try { await v.play(); v.pause(); } catch {}
+  const dur = v.duration, n = Math.max(1, Math.min(maxf, Math.floor(dur * fps)));
+  const scale = Math.min(1, 1024 / Math.max(v.videoWidth, v.videoHeight));
+  const cv = document.createElement('canvas'); cv.width = Math.round(v.videoWidth * scale); cv.height = Math.round(v.videoHeight * scale);
+  const ctx = cv.getContext('2d'), out = [];
+  for (let i = 0; i < n; i++) {
+    const t = (i + 0.5) * dur / n;
+    v.currentTime = t; await once(v, 'seeked');
+    ctx.drawImage(v, 0, 0, cv.width, cv.height);
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.8));
+    out.push({ t, blob, b64: await blobB64(blob) });
+    onp && onp(i + 1, n);
+  }
+  URL.revokeObjectURL(v.src);
+  return { frames: out, dur, interval: (dur / n).toFixed(1) };
+}
+const blobB64 = b => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result.split(',')[1]); fr.readAsDataURL(b); });
+
+// ---------------------------------------------------------------- 各社API
+async function jfetch(url, opt) {
+  const r = await fetch(url, opt);
+  const txt = await r.text();
+  if (!r.ok) throw new Error(`${r.status} ${txt.slice(0, 300)}`);
+  return txt ? JSON.parse(txt) : {};
+}
+async function callClaude(prompt, frames) {
+  if (sample && !(canFetch && keys.anthropic)) {
+    const lim = await sample.limits().catch(() => ({}));
+    const imgs = frames.map(f => f.blob);
+    if (imgs.length && !lim.images) throw new Error('このビューでは画像を Claude に渡せません');
+    const cap = typeof lim.images === 'number' ? lim.images : imgs.length;
+    const r = await sample(prompt + (imgs.length > cap ? `\n（画像は上限のため${cap}枚に間引いています）` : ''), { images: thin(imgs, cap), modelTier: 'complex', cache: false });
+    return { text: r.text, usage: {} , via: 'Claude アプリ経由' };
+  }
+  const content = frames.flatMap(f => [{ type: 'text', text: `${f.t.toFixed(0)}秒目` }, { type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: f.b64 } }]);
+  content.push({ type: 'text', text: prompt });
+  const d = await jfetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': keys.anthropic, 'anthropic-version': '2023-06-01',
+      'anthropic-dangerous-direct-browser-access': 'true', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+    body: JSON.stringify({ model: cfg.m_claude, max_tokens: 16000, output_config: { effort: 'high' }, fallbacks: 'default', messages: [{ role: 'user', content }] })
+  });
+  if (d.stop_reason === 'refusal') throw new Error('Claude が回答を断りました');
+  return { text: d.content.filter(b => b.type === 'text').map(b => b.text).join(''), usage: { in: d.usage?.input_tokens, out: d.usage?.output_tokens } };
+}
+const thin = (arr, n) => arr.length <= n ? arr : Array.from({ length: n }, (_, i) => arr[Math.floor(i * arr.length / n)]);
+async function callOpenAI(prompt, frames) {
+  const content = [{ type: 'input_text', text: prompt }, ...frames.flatMap(f => [{ type: 'input_text', text: `${f.t.toFixed(0)}秒目` }, { type: 'input_image', image_url: 'data:image/jpeg;base64,' + f.b64 }])];
+  const d = await jfetch('https://api.openai.com/v1/responses', {
+    method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + keys.openai },
+    body: JSON.stringify({ model: cfg.m_openai, input: [{ role: 'user', content }] })
+  });
+  const text = (d.output || []).filter(o => o.type === 'message').flatMap(o => o.content).filter(c => c.type === 'output_text').map(c => c.text).join('');
+  return { text, usage: { in: d.usage?.input_tokens, out: d.usage?.output_tokens } };
+}
+const GEM = 'https://generativelanguage.googleapis.com';
+async function geminiUpload(file, log) {
+  const start = await fetch(`${GEM}/upload/v1beta/files`, {
+    method: 'POST',
+    headers: { 'x-goog-api-key': keys.gemini, 'X-Goog-Upload-Protocol': 'resumable', 'X-Goog-Upload-Command': 'start',
+      'X-Goog-Upload-Header-Content-Length': String(file.size), 'X-Goog-Upload-Header-Content-Type': file.type || 'video/mp4', 'content-type': 'application/json' },
+    body: JSON.stringify({ file: { display_name: file.name || 'video' } })
+  });
+  if (!start.ok) throw new Error('動画アップロードの開始に失敗: ' + start.status + ' ' + (await start.text()).slice(0, 200));
+  const url = start.headers.get('x-goog-upload-url');
+  if (!url) throw new Error('アップロード先URLを受け取れませんでした（ブラウザ制限の可能性）');
+  log('Gemini に動画を送信中…');
+  const up = await jfetch(url, { method: 'POST', headers: { 'X-Goog-Upload-Command': 'upload, finalize', 'X-Goog-Upload-Offset': '0' }, body: file });
+  let f = up.file;
+  while (f.state === 'PROCESSING') {
+    log('Gemini が動画を処理中…'); await new Promise(r => setTimeout(r, 3000));
+    f = await jfetch(`${GEM}/v1beta/${f.name}`, { headers: { 'x-goog-api-key': keys.gemini } });
+  }
+  if (f.state !== 'ACTIVE') throw new Error('動画の処理に失敗: ' + f.state);
+  return f;
+}
+async function callGemini(prompt, frames, video) {
+  const parts = [];
+  if (video) parts.push({ file_data: { mime_type: video.file.mimeType, file_uri: video.file.uri }, video_metadata: { fps: video.fps } });
+  frames.forEach(f => parts.push({ text: `${f.t.toFixed(0)}秒目` }, { inline_data: { mime_type: 'image/jpeg', data: f.b64 } }));
+  parts.push({ text: prompt });
+  const d = await jfetch(`${GEM}/v1beta/models/${encodeURIComponent(cfg.m_gemini)}:generateContent`, {
+    method: 'POST', headers: { 'content-type': 'application/json', 'x-goog-api-key': keys.gemini },
+    body: JSON.stringify({ contents: [{ role: 'user', parts }] })
+  });
+  const text = (d.candidates?.[0]?.content?.parts || []).map(p => p.text || '').join('');
+  if (!text) throw new Error('Gemini から回答が空でした: ' + JSON.stringify(d.promptFeedback || d.candidates?.[0]?.finishReason || ''));
+  return { text, usage: { in: d.usageMetadata?.promptTokenCount, out: d.usageMetadata?.candidatesTokenCount } };
+}
+function mockCall(prompt) {
+  if (prompt.startsWith('家の収納について')) return { text: JSON.stringify({ furniture_map: { F1: 'T1' }, matches: [{ pred_furniture: 'F1', pred_compartment: 1, pred_item: '単三電池', truth_furniture: 'T1', truth_compartment: 1, truth_item: '単三電池' }], suggestions: [{ item: '単三電池', real: true, useful: 4 }] }), usage: {} };
+  return { text: JSON.stringify({ furniture: [{ id: 'F1', type: '3段チェスト', where: 'リビングの窓際', compartments: [{ index: 1, label: '上から1段目', items: [{ name: '単三電池', category: '電池', count: 4 }, { name: 'ハサミ', category: '文具', count: 1 }] }, { index: 2, label: '上から2段目', items: [{ name: '靴下', category: '衣類', count: 6 }] }, { index: 3, label: '上から3段目', items: [] }] }, { id: 'F2', type: '玄関の棚', where: '玄関の右', compartments: [{ index: 1, label: '上段', items: [{ name: '鍵', category: '小物', count: 2 }] }, { index: 2, label: '下段', items: [] }] }], suggestions: [{ item: '単三電池', from: { furniture_id: 'F1', compartment: 1 }, to: { furniture_id: 'F2', compartment: 2 }, reason: '懐中電灯やリモコンの電池切れに玄関で気づくことが多いため' }] }), usage: { in: 12000, out: 400 } };
+}
+const parseJSON = t => { let s = String(t).trim(); const m = s.match(/```(?:json)?\s*([\s\S]*?)```/); if (m) s = m[1]; return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1)); };
+
+// ---------------------------------------------------------------- 正解と採点
+function parseTruth(text) {
+  const furn = []; let cur = null;
+  for (const raw of text.split('\n')) {
+    const line = raw.trim(); if (!line) continue;
+    if (line.startsWith('#')) { cur = { id: 'T' + (furn.length + 1), type: line.replace(/^#+\s*/, ''), compartments: [] }; furn.push(cur); continue; }
+    if (!cur) { cur = { id: 'T1', type: '家具', compartments: [] }; furn.push(cur); }
+    const i = line.search(/[:：]/);
+    const label = i < 0 ? line : line.slice(0, i), rest = i < 0 ? '' : line.slice(i + 1);
+    cur.compartments.push({ label: label.trim(), items: rest.split(/[,、，]/).map(s => s.trim()).filter(Boolean) });
+  }
+  return furn;
+}
+const fmtHouse = (furn, P) => furn.map((f, i) => `[${f.id || P + (i + 1)}] ${f.type || ''}（${f.where || ''}）\n` + (f.compartments || []).map((c, j) => `  ${c.index || j + 1}. ${c.label || ''}: ${(c.items || []).map(x => x.name || x).join('、') || '（なし）'}`).join('\n')).join('\n');
+async function judge(truthF, pred) {
+  const sugs = (pred.suggestions || []).map(s => `- ${s.item}: ${JSON.stringify(s.from)} → ${JSON.stringify(s.to)}（${s.reason || ''}）`).join('\n') || '（なし）';
+  const r = cfg.mock ? mockCall('家の収納について') : await callClaude(P_JUDGE(fmtHouse(truthF, 'T'), fmtHouse(pred.furniture || [], 'F') + '\n\n移動提案:\n' + sugs), []);
+  const j = parseJSON(r.text), fmap = {};
+  for (const [k, v] of Object.entries(j.furniture_map || {})) if (v) fmap[k] = v;
+  const nT = truthF.reduce((a, f) => a + f.compartments.reduce((b, c) => b + c.items.length, 0), 0);
+  const nP = (pred.furniture || []).reduce((a, f) => a + (f.compartments || []).reduce((b, c) => b + (c.items || []).length, 0), 0);
+  const seen = new Set(); let m = 0, ok = 0;
+  for (const x of j.matches || []) { const k = x.truth_furniture + '|' + x.truth_compartment + '|' + x.truth_item; if (seen.has(k)) continue; seen.add(k); m++; if (fmap[x.pred_furniture] === x.truth_furniture && +x.pred_compartment === +x.truth_compartment) ok++; }
+  const js = j.suggestions || [], pc = (a, b) => b ? a / b : null;
+  return { furniture: pc(new Set(Object.values(fmap)).size, truthF.length), placement: pc(ok, nT), recall: pc(m, nT), precision: pc(m, nP),
+    sugReal: pc(js.filter(s => s.real).length, js.length), sugUseful: js.length ? js.reduce((a, s) => a + (+s.useful || 0), 0) / js.length : null };
+}
+
+// ---------------------------------------------------------------- 実行
+const log = s => { $('#log').textContent += s + '\n'; };
+$('#go').addEventListener('click', async () => {
+  const file = $('#video').files[0];
+  const sel = CONDS.filter(c => $('#c_' + c.id)?.checked);
+  store.set('conds', sel.map(c => c.id));
+  $('#log').textContent = '';
+  if (!file && !cfg.mock) return log('動画を選んでください。');
+  if (!sel.length) return log('方式を1つ以上選んでください。');
+  const narrated = $('#narrated').checked, truthTxt = $('#truth').value.trim(), truthF = truthTxt ? parseTruth(truthTxt) : null;
+  $('#go').disabled = true;
+  const run = { at: new Date().toLocaleString('ja-JP'), video: file ? `${file.name}（${(file.size / 1e6).toFixed(1)}MB）` : '模擬', narrated, truth: truthF, items: [] };
+  try {
+    let fr = null, gfile = null;
+    if (sel.some(c => c.mode === 'frames')) {
+      if (cfg.mock) fr = { frames: [], interval: '1.0' };
+      else { log('動画からフレームを切り出し中…'); fr = await extractFrames(file, +cfg.fps, +cfg.maxf, (i, n) => { if (i === n || i % 10 === 0) log(`  ${i}/${n}枚`); }); }
+    }
+    for (const c of sel) {
+      log(`▶ ${c.label}`);
+      const t0 = performance.now(), item = { cond: c.id, label: c.label, model: cfg['m_' + c.prov] };
+      try {
+        let r;
+        if (cfg.mock) { await new Promise(r => setTimeout(r, 300)); r = mockCall(''); }
+        else if (c.mode === 'video') { gfile = gfile || await geminiUpload(file, log); r = await callGemini(P_VIDEO(narrated), [], { file: gfile, fps: c.fps }); }
+        else {
+          const p = P_FRAMES(fr.frames.length, fr.interval);
+          r = c.prov === 'claude' ? await callClaude(p, fr.frames) : c.prov === 'openai' ? await callOpenAI(p, fr.frames) : await callGemini(p, fr.frames);
+        }
+        Object.assign(item, { sec: (performance.now() - t0) / 1000, usage: r.usage, via: r.via, raw: r.text });
+        item.pred = parseJSON(r.text);
+        if (truthF) { log('  採点中…'); item.score = await judge(truthF, item.pred); }
+        log(`  完了 ${item.sec.toFixed(0)}秒`);
+      } catch (e) { item.error = e.message; item.sec = (performance.now() - t0) / 1000; log('  失敗: ' + e.message.slice(0, 200)); }
+      run.items.push(item);
+    }
+  } catch (e) { log('失敗: ' + e.message); }
+  results.unshift(run); results = results.slice(0, 10);
+  if (!store.set('results', results)) { results = results.slice(0, 3); store.set('results', results); }
+  renderResults(); $('#go').disabled = false; show('results');
+});
+
+// ---------------------------------------------------------------- 結果の表示
+const pct = x => x == null ? '-' : Math.round(x * 100) + '%';
+function furnHTML(pred, rk) {
+  const tos = new Set((pred.suggestions || []).map(s => s.to && `${s.to.furniture_id}:${s.to.compartment}`));
+  return (pred.furniture || []).map(f => `<div class="furn"><h4>${esc(f.type)} <span class="note">${esc(f.where || '')}</span></h4><div class="chest">` +
+    (f.compartments || []).map((c, j) => { const idx = c.index ?? j + 1, its = c.items || [];
+      return `<button class="drawer ${tos.has(`${f.id}:${idx}`) ? 'to' : ''}" data-k="${rk}-${esc(f.id)}-${idx}">${esc(c.label || idx + '段目')}<span class="c">${its.length}点</span>
+        <div class="items" hidden>${its.length ? its.map(x => esc(x.name) + (x.count > 1 ? '×' + esc(x.count) : '')).join('、') : '（中身は見えず）'}</div></button>`; }).join('') + '</div></div>').join('');
+}
+function place(pred, loc) {
+  if (!loc) return '?';
+  const f = (pred.furniture || []).find(x => x.id === loc.furniture_id);
+  const c = f && (f.compartments || []).find((x, j) => (x.index ?? j + 1) == loc.compartment);
+  return f ? `${f.type}の${c?.label || loc.compartment + '段目'}` : `${loc.furniture_id}の${loc.compartment}段目`;
+}
+function renderResults() {
+  if (!results.length) return;
+  $('#resList').innerHTML = results.map((run, ri) => `<h2>${esc(run.at)}</h2><p class="note">${esc(run.video)}${run.narrated ? '・声で段を言う動画' : ''}${run.truth ? '・正解あり' : ''}</p>` +
+    run.items.map((it, ii) => `<div class="card"><h3>${esc(it.label)}</h3>
+      <div class="meta"><span>モデル <b>${esc(it.model)}</b>${it.via ? '（' + esc(it.via) + '）' : ''}</span><span><b>${(it.sec || 0).toFixed(0)}</b>秒</span>${it.usage?.in ? `<span>入力 <b>${esc(it.usage.in)}</b>トークン</span>` : ''}</div>
+      ${it.error ? `<p class="err">${esc(it.error)}</p>` : ''}
+      ${it.score ? `<div class="score"><div><b>${pct(it.score.placement)}</b><span>正しい段で物を見つけた</span></div><div><b>${pct(it.score.recall)}</b><span>物を見つけた（場所不問）</span></div><div><b>${pct(it.score.precision)}</b><span>予測の正確さ</span></div><div><b>${pct(it.score.furniture)}</b><span>家具を見つけた</span></div><div><b>${pct(it.score.sugReal)}</b><span>提案の物が実在</span></div><div><b>${it.score.sugUseful == null ? '-' : it.score.sugUseful.toFixed(1)}</b><span>提案の有用さ（5点満点）</span></div></div>` : ''}
+      ${it.pred ? furnHTML(it.pred, `${ri}-${ii}`) + ((it.pred.suggestions || []).length ? '<h3>移動の提案</h3>' + it.pred.suggestions.map(s => `<div class="sug"><b>${esc(s.item)}</b>：${esc(place(it.pred, s.from))} → <b>${esc(place(it.pred, s.to))}</b><br><span class="note">${esc(s.reason)}</span></div>`).join('') : '') : ''}
+      ${it.raw ? `<details><summary>AIの生の出力</summary><pre>${esc(it.raw)}</pre></details>` : ''}</div>`).join('')).join('');
+}
+$('#resList').addEventListener('click', e => { const d = e.target.closest('.drawer'); if (d) { const it = d.querySelector('.items'); it.hidden = !it.hidden; } });
+
+// ---------------------------------------------------------------- 設定
+function fillSettings() {
+  for (const k of ['m_claude', 'm_openai', 'm_gemini', 'fps', 'maxf']) $('#' + k).value = cfg[k];
+  $('#mock').checked = !!cfg.mock;
+  for (const k of ['anthropic', 'openai', 'gemini']) { $('#k_' + k).value = ''; $('#k_' + k).placeholder = keys[k] ? '保存済み（…' + keys[k].slice(-4) + '）' : '未設定'; }
+  $('#keyNote').innerHTML = canFetch
+    ? 'キーはこの端末のこのブラウザの中（localStorage）にだけ保存され、解析のときに各社のAPIへ直接送られます。Claude やこのアプリの作者のサーバーには送られません。共有の端末では使い終わったら「キーを全部消す」を押してください。'
+    : '<b>この画面ではキーの設定はできません。</b>このページは Claude の中で動いていて（スマホのブラウザで claude.ai のリンクを開いた場合も同じです）、外部のAPIへの通信が止められているためです。Claude はキー無しで使えます。Gemini と OpenAI は、別のURLに置くブラウザ版で使えるようになります。';
+  $('#keyForm').hidden = !canFetch;
+}
+$('#saveKeys').addEventListener('click', () => {
+  for (const k of ['anthropic', 'openai', 'gemini']) { const v = $('#k_' + k).value.trim(); if (v) keys[k] = v; }
+  $('#keySaved').textContent = store.set('keys', keys) ? '保存しました。' : 'このブラウザでは保存できませんでした（このページを開いている間だけ使えます）。';
+  fillSettings(); renderConds();
+});
+$('#clearKeys').addEventListener('click', () => { for (const k of Object.keys(keys)) delete keys[k]; store.del('keys'); $('#keySaved').textContent = 'キーを消しました。'; fillSettings(); renderConds(); });
+$('#saveCfg').addEventListener('click', () => { for (const k of ['m_claude', 'm_openai', 'm_gemini', 'fps', 'maxf']) cfg[k] = $('#' + k).value.trim(); cfg.mock = $('#mock').checked; store.set('cfg', cfg); renderConds(); log('設定を保存しました。'); });
+
+// ---------------------------------------------------------------- タブ
+function show(t) { document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.tab === t)); document.querySelectorAll('section').forEach(s => s.classList.toggle('on', s.id === t)); }
+document.querySelector('nav').addEventListener('click', e => { const b = e.target.closest('button'); if (b) show(b.dataset.tab); });
+$('#video').addEventListener('change', () => { const f = $('#video').files[0]; if (f) $('#vinfo').textContent = `${f.name}（${(f.size / 1e6).toFixed(1)}MB）`; });
+
+// ---------------------------------------------------------------- 起動
+// Claude アプリ内（Artifact）なら window.claude があり、外部APIへの通信は禁止されている
+function applyMode() {
+  const b = $('#banner');
+  b.hidden = canFetch;
+  b.innerHTML = '<b>Claude 版で動いています</b>使えるのは Claude だけで、キーは不要です。Gemini と OpenAI はこの画面からは使えません。';
+  fillSettings(); renderConds();
+}
+// Claude の中（Artifact）では外部APIへの通信が止められている。window.claude の有無と、実際の通信で判定する
+canFetch = !window.claude;
+applyMode(); renderResults();
+if (window.claude) claude.use('sample').then(s => { sample = s; renderConds(); }).catch(() => {});
+if (canFetch) fetch('https://api.anthropic.com/', { mode: 'no-cors', cache: 'no-store' })
+  .catch(() => { canFetch = false; applyMode(); });
+}
+</script>
+</body>
+</html>
